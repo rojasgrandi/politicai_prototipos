@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Explorador de Temas — Prototipo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body,#root{height:100%;width:100%}
+body{background:#0F172A;color:#F3F4F6;font-family:'DM Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#1E293B;border-radius:4px}
+button{font-family:inherit}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/htm@3/dist/htm.umd.js" crossorigin></script>
+
+<script>
+const html = htm.bind(React.createElement);
+const {useState,useEffect,Fragment} = React;
+
+/* ═══════════ TOKENS ═══════════ */
+const C={bg:"#0F172A",card:"#111827",border:"#1F2937",accent:"#00FFFF",text:"#F3F4F6",muted:"#9CA3AF",dim:"#6B7280",dark:"#4B5563",red:"#EF4444",green:"#10B981",blue:"#3B82F6",purple:"#8B5CF6",yellow:"#F59E0B",orange:"#F97316",pink:"#EC4899",cyan:"#06B6D4",lime:"#84CC16"};
+const PAL=[C.blue,C.green,C.purple,C.yellow,C.red,C.pink,C.orange,C.cyan,C.lime];
+const EMOC_C={fear:C.red,joy:C.yellow,trust:C.blue,hope:C.green,anger:C.orange,sadness:C.purple,surprise:C.pink};
+const EMOC_ES={fear:"Miedo",joy:"Alegría",trust:"Confianza",hope:"Esperanza",anger:"Enojo",sadness:"Tristeza",surprise:"Sorpresa"};
+
+function useBreakpoint(){
+  const[w,setW]=useState(window.innerWidth);
+  useEffect(()=>{const h=()=>setW(window.innerWidth);window.addEventListener("resize",h);return()=>window.removeEventListener("resize",h)},[]);
+  return{w,isMobile:w<768,isTablet:w>=768&&w<1024,isDesktop:w>=1024};
+}
+
+/* ═══════════ DATA ═══════════ */
+const THEMES = [
+  {
+    id:"seguridad", name:"Seguridad Pública", icon:"🛡️", color:C.red,
+    sentiment:-0.08, emotion:"fear", count:47, trend:12, trendDir:"up",
+    summary:"Tema dominante en agenda pública. Genera la mayor carga emocional negativa y es el principal driver de percepción de gestión gubernamental.",
+    foda:{
+      strengths:["Programa de videovigilancia con cobertura del 78% de zonas prioritarias","Reducción de 12% en robo a transeúnte en Q4 vs Q3","Coordinación activa con Guardia Nacional en 3 corredores"],
+      weaknesses:["Percepción de inseguridad se mantiene alta (72% según encuesta)","Tiempo de respuesta policial promedio de 18 min (meta: 8 min)","Falta de presencia en colonias periféricas nocturnas"],
+      opportunities:["Tecnología predictiva de delitos disponible para implementación","Programa de policía de barrio con alta aceptación en piloto","Alianza con sector privado para cámaras de seguridad"],
+      threats:["Crimen organizado expandiendo operación en zona sur","Deserción policial del 15% anual por mejores ofertas","Narrativa opositora centrada en inseguridad como bandera"],
+    },
+    actors:[
+      {name:"Ciudadanía",role:"Demandante principal",sentiment:-0.12,weight:90},
+      {name:"Oposición",role:"Amplificador de crítica",sentiment:-0.25,weight:70},
+      {name:"Medios",role:"Cobertura intensiva",sentiment:-0.08,weight:65},
+      {name:"Policía Municipal",role:"Ejecutor operativo",sentiment:0.02,weight:50},
+    ],
+    narratives:[
+      {text:"La inseguridad no ha bajado, solo cambiaron la forma de medir los delitos.",sentiment:-0.3,source:"Redes sociales",emotion:"anger"},
+      {text:"El programa de videovigilancia está dando resultados en el centro histórico.",sentiment:0.15,source:"Nota periodística",emotion:"trust"},
+      {text:"Salir de noche sigue siendo un riesgo, las patrullas no se ven por ningún lado.",sentiment:-0.4,source:"Encuesta ciudadana",emotion:"fear"},
+    ],
+  },
+  {
+    id:"transporte", name:"Transporte y Movilidad", icon:"🚇", color:C.blue,
+    sentiment:0.0, emotion:"trust", count:45, trend:8, trendDir:"up",
+    summary:"Segundo tema en volumen. Sentimiento neutro con tendencia a mejorar gracias a inversiones recientes en infraestructura.",
+    foda:{
+      strengths:["Nueva línea de Metrobús con 15% más capacidad","App de movilidad integrada con 200K descargas","Programa de bicicletas públicas expandido a 12 estaciones"],
+      weaknesses:["Saturación del Metro en horas pico sin resolver","Mantenimiento reactivo vs preventivo en unidades","Accesibilidad para personas con discapacidad deficiente"],
+      opportunities:["Fondos federales disponibles para electromovilidad","Alianza con plataformas de ride-sharing para última milla","Ciclovía conectora norte-sur en fase de diseño"],
+      threats:["Incremento del parque vehicular anual del 4%","Conflictos sindicales con operadores de transporte","Costos de energía eléctrica en alza afectan operación"],
+    },
+    actors:[
+      {name:"Ciudadanía",role:"Usuario diario",sentiment:-0.02,weight:85},
+      {name:"Sindicatos",role:"Operadores de transporte",sentiment:-0.05,weight:55},
+      {name:"Empresarios",role:"Sector inmobiliario interesado",sentiment:0.08,weight:40},
+      {name:"Jóvenes",role:"Usuarios intensivos",sentiment:0.05,weight:60},
+    ],
+    narratives:[
+      {text:"El nuevo Metrobús sí se nota, llego 20 minutos antes al trabajo.",sentiment:0.3,source:"Redes sociales",emotion:"joy"},
+      {text:"El Metro sigue igual de saturado, no hay mejora real.",sentiment:-0.2,source:"Encuesta ciudadana",emotion:"sadness"},
+      {text:"La app de movilidad es útil pero le falta integrar todas las rutas.",sentiment:0.1,source:"Medios digitales",emotion:"trust"},
+    ],
+  },
+  {
+    id:"medioambiente", name:"Medio Ambiente", icon:"🌿", color:C.green,
+    sentiment:0.05, emotion:"hope", count:41, trend:5, trendDir:"up",
+    summary:"Tema con sentimiento neto positivo. Principal oportunidad de diferenciación. La agenda verde genera tracción en segmentos jóvenes y urbanos.",
+    foda:{
+      strengths:["Programa de reforestación superó meta anual en 120%","Calidad del aire mejoró 8% en medición anual","Alianza con universidades para monitoreo ambiental"],
+      weaknesses:["Gestión de residuos sólidos aún deficiente en periferia","Falta de presupuesto para transición energética","Comunicación de logros ambientales insuficiente"],
+      opportunities:["Bonos verdes disponibles para financiamiento","Creciente demanda ciudadana de políticas sustentables","Agenda verde como diferenciador electoral único"],
+      threats:["Proyectos de desarrollo urbano en conflicto con áreas verdes","Sequía afecta reservas hídricas de la ciudad","Greenwashing de competidores políticos"],
+    },
+    actors:[
+      {name:"Jóvenes",role:"Activistas y promotores",sentiment:0.15,weight:70},
+      {name:"Académicos",role:"Validadores técnicos",sentiment:0.08,weight:45},
+      {name:"Empresarios",role:"ESG y sustentabilidad",sentiment:0.05,weight:35},
+      {name:"Ciudadanía",role:"Beneficiarios directos",sentiment:0.03,weight:60},
+    ],
+    narratives:[
+      {text:"La reforestación del cerro se nota, hay más aves y el aire se siente diferente.",sentiment:0.4,source:"Redes sociales",emotion:"joy"},
+      {text:"De qué sirven los árboles si la basura sigue en cada esquina.",sentiment:-0.2,source:"Encuesta ciudadana",emotion:"anger"},
+      {text:"El programa ambiental es de lo mejor que ha hecho esta administración.",sentiment:0.35,source:"Nota periodística",emotion:"trust"},
+    ],
+  },
+  {
+    id:"salud", name:"Salud Pública", icon:"🏥", color:C.purple,
+    sentiment:-0.02, emotion:"trust", count:33, trend:-2, trendDir:"down",
+    summary:"Sentimiento ligeramente negativo. La gestión de salud está asociada aún al manejo de la pandemia. Confianza moderada en servicios de primer nivel.",
+    foda:{
+      strengths:["Red de centros de salud con cobertura del 85% del territorio","Programa de salud mental pionero a nivel nacional","Vacunación al día con 94% de cobertura"],
+      weaknesses:["Desabasto intermitente de medicamentos básicos","Tiempos de espera en hospitales públicos excesivos","Personal médico insuficiente en turno nocturno"],
+      opportunities:["Telemedicina como canal de expansión de cobertura","Alianza con sector privado para medicamentos","Campaña preventiva con alto potencial de impacto"],
+      threats:["Posible rebrote estacional de enfermedades respiratorias","Recorte presupuestal federal a salud pública","Fuga de personal médico al sector privado"],
+    },
+    actors:[
+      {name:"Ciudadanía",role:"Usuarios del sistema de salud",sentiment:-0.05,weight:80},
+      {name:"Medios",role:"Cobertura de crisis sanitarias",sentiment:-0.08,weight:50},
+      {name:"Académicos",role:"Evaluadores de política sanitaria",sentiment:0.02,weight:30},
+      {name:"Sindicatos",role:"Trabajadores de la salud",sentiment:-0.03,weight:45},
+    ],
+    narratives:[
+      {text:"El programa de salud mental es algo que realmente se necesitaba.",sentiment:0.25,source:"Medios digitales",emotion:"hope"},
+      {text:"Fui al centro de salud y no había ni paracetamol, es vergonzoso.",sentiment:-0.35,source:"Redes sociales",emotion:"anger"},
+      {text:"La cobertura de vacunación es buena pero falta personal.",sentiment:0.0,source:"Nota periodística",emotion:"trust"},
+    ],
+  },
+  {
+    id:"educacion", name:"Educación", icon:"📚", color:C.cyan,
+    sentiment:-0.09, emotion:"hope", count:24, trend:2, trendDir:"up",
+    summary:"Sentimiento negativo moderado. La esperanza como emoción dominante sugiere expectativa de mejora. Relevante para segmento jóvenes y familias.",
+    foda:{
+      strengths:["Programa de becas con 45K beneficiarios activos","Rehabilitación de 120 escuelas en el último año","Programa de tecnología educativa en fase piloto"],
+      weaknesses:["Rezago educativo post-pandemia sin atender completamente","Infraestructura escolar deteriorada en zona oriente","Ausentismo docente sin mecanismos de control"],
+      opportunities:["Plataformas digitales para educación híbrida","Alianza con sector tech para equipamiento","Programa de tutorías con voluntarios universitarios"],
+      threats:["Deserción escolar en aumento en nivel medio superior","Competencia de oferta educativa privada accesible","Resistencia sindical a evaluación docente"],
+    },
+    actors:[
+      {name:"Jóvenes",role:"Estudiantes y beneficiarios directos",sentiment:-0.05,weight:75},
+      {name:"Ciudadanía",role:"Padres de familia",sentiment:-0.08,weight:65},
+      {name:"Académicos",role:"Diseñadores de política educativa",sentiment:0.03,weight:40},
+      {name:"Sindicatos",role:"Gremio docente",sentiment:-0.1,weight:50},
+    ],
+    narratives:[
+      {text:"Las becas ayudan pero no resuelven el problema de fondo de las escuelas.",sentiment:-0.1,source:"Encuesta ciudadana",emotion:"hope"},
+      {text:"Mi hijo ahora tiene computadora en la escuela, eso no existía antes.",sentiment:0.2,source:"Redes sociales",emotion:"joy"},
+      {text:"Los maestros faltan mucho y nadie hace nada al respecto.",sentiment:-0.3,source:"Redes sociales",emotion:"anger"},
+    ],
+  },
+  {
+    id:"economia", name:"Economía Local", icon:"📊", color:C.yellow,
+    sentiment:0.01, emotion:"joy", count:9, trend:-3, trendDir:"down",
+    summary:"Bajo volumen de mención pero sentimiento neutro-positivo. La economía no domina la conversación, lo que puede ser oportunidad o riesgo latente.",
+    foda:{
+      strengths:["Tasa de desempleo local por debajo del promedio nacional","Programa de microcréditos con 8K beneficiarios","Mercados públicos renovados atrayendo comercio"],
+      weaknesses:["Informalidad laboral del 55%","Falta de inversión en infraestructura productiva","Burocracia para apertura de negocios"],
+      opportunities:["Zona económica especial en evaluación","Nearshoring atrayendo empresas a la región","Programa de formalización con incentivos fiscales"],
+      threats:["Inflación impactando poder adquisitivo","Competencia de municipios vecinos por inversión","Automatización desplazando empleo no calificado"],
+    },
+    actors:[
+      {name:"Empresarios",role:"Motor económico local",sentiment:0.06,weight:70},
+      {name:"Ciudadanía",role:"Fuerza laboral",sentiment:-0.02,weight:55},
+      {name:"Sindicatos",role:"Negociación salarial",sentiment:-0.04,weight:40},
+      {name:"Medios",role:"Cobertura económica",sentiment:0.01,weight:25},
+    ],
+    narratives:[
+      {text:"Los microcréditos están reactivando el comercio en mi colonia.",sentiment:0.25,source:"Redes sociales",emotion:"joy"},
+      {text:"Todo sube de precio pero el salario sigue igual.",sentiment:-0.3,source:"Encuesta ciudadana",emotion:"fear"},
+      {text:"La burocracia para abrir un negocio es desesperante.",sentiment:-0.2,source:"Medios digitales",emotion:"anger"},
+    ],
+  },
+];
+
+/* ═══════════ SVG BAR CHART ═══════════ */
+function SvgBarChart(props){
+  const {data, dataKey, labelKey, colors, height=200} = props;
+  const W=600, H=height, PAD={top:10,right:20,bottom:40,left:100};
+  const plotW=W-PAD.left-PAD.right, plotH=H-PAD.top-PAD.bottom;
+  const maxVal = Math.max(...data.map(d=>d[dataKey]));
+  const barH = Math.min(28, (plotH - (data.length-1)*6) / data.length);
+  const gap = (plotH - barH*data.length) / Math.max(data.length-1,1);
+
+  return html`<svg viewBox="0 0 ${W} ${H}" style=${{width:"100%",display:"block"}}>
+    ${data.map((d,i)=>{
+      const y = PAD.top + i*(barH+gap);
+      const w = (d[dataKey]/maxVal)*plotW;
+      const c = colors ? (typeof colors==="function"?colors(d,i):colors[i%colors.length]) : PAL[i%PAL.length];
+      return html`<g key=${i}>
+        <text x=${PAD.left-8} y=${y+barH/2+1} textAnchor="end" fill=${C.text} fontSize="11" fontFamily="'DM Sans',sans-serif" dominantBaseline="central">${d[labelKey]}</text>
+        <rect x=${PAD.left} y=${y} width=${Math.max(2,w)} height=${barH} rx="4" fill=${c} opacity="0.75"/>
+        <rect x=${PAD.left} y=${y} width=${Math.max(2,w*0.6)} height=${barH} rx="4" fill=${c} opacity="0.35"/>
+        <text x=${PAD.left+w+8} y=${y+barH/2+1} fill=${C.dim} fontSize="10" fontFamily="'Space Mono',monospace" dominantBaseline="central">${d[dataKey]}</text>
+      </g>`;
+    })}
+  </svg>`;
+}
+
+/* ═══════════ OVERVIEW BAR CHART ═══════════ */
+function OverviewBarChart(){
+  const sorted = [...THEMES].sort((a,b)=>b.count-a.count);
+  const W=600, H=180, PAD={top:10,right:10,bottom:50,left:10};
+  const plotW=W-PAD.left-PAD.right, plotH=H-PAD.top-PAD.bottom;
+  const maxVal = Math.max(...sorted.map(d=>d.count));
+  const barW = Math.min(60, (plotW-(sorted.length-1)*12)/sorted.length);
+  const totalBarsW = sorted.length*barW + (sorted.length-1)*12;
+  const startX = PAD.left + (plotW-totalBarsW)/2;
+
+  return html`<svg viewBox="0 0 ${W} ${H}" style=${{width:"100%",display:"block"}}>
+    ${sorted.map((t,i)=>{
+      const x = startX + i*(barW+12);
+      const h = (t.count/maxVal)*plotH;
+      const y = PAD.top + plotH - h;
+      return html`<g key=${i}>
+        <rect x=${x} y=${y} width=${barW} height=${h} rx="4" fill=${t.color} opacity="0.7"/>
+        <rect x=${x} y=${y} width=${barW} height=${h*0.5} rx="4" fill=${t.color} opacity="0.3"/>
+        <text x=${x+barW/2} y=${y-6} textAnchor="middle" fill=${C.text} fontSize="10" fontWeight="600" fontFamily="'Space Mono',monospace">${t.count}</text>
+        <text x=${x+barW/2} y=${PAD.top+plotH+14} textAnchor="middle" fill=${C.dim} fontSize="8" fontFamily="'DM Sans',sans-serif">${t.icon}</text>
+        <text x=${x+barW/2} y=${PAD.top+plotH+26} textAnchor="middle" fill=${C.dim} fontSize="7" fontFamily="'DM Sans',sans-serif">${t.name.split(" ")[0]}</text>
+      </g>`;
+    })}
+  </svg>`;
+}
+
+/* ═══════════ THEME CARD ═══════════ */
+function ThemeCard(props){
+  const {theme, onClick} = props;
+  const bp = useBreakpoint();
+  const sentColor = theme.sentiment > 0.005 ? C.green : theme.sentiment < -0.005 ? C.red : C.dim;
+  const emColor = EMOC_C[theme.emotion] || C.accent;
+
+  return html`<button onClick=${onClick} style=${{
+    background:C.card, border:"1px solid "+C.border, borderRadius:12, padding:bp.isMobile?14:18,
+    cursor:"pointer", textAlign:"left", width:"100%", overflow:"hidden",
+    transition:"all 0.2s ease", borderLeft:"4px solid "+theme.color
+  }}>
+    <div style=${{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
+      <div style=${{display:"flex",alignItems:"center",gap:10}}>
+        <span style=${{fontSize:26}}>${theme.icon}</span>
+        <div>
+          <div style=${{fontSize:14,fontWeight:600,color:C.text}}>${theme.name}</div>
+          <div style=${{fontSize:10,color:C.dim,marginTop:2}}>${theme.count} menciones</div>
+        </div>
+      </div>
+      <div style=${{textAlign:"right"}}>
+        <div style=${{fontSize:13,fontWeight:700,color:theme.trendDir==="up"?C.green:C.red}}>
+          ${theme.trendDir==="up"?"↑":"↓"}${theme.trend}%
+        </div>
+        <div style=${{fontSize:8,color:C.dim,textTransform:"uppercase",letterSpacing:0.5}}>tendencia</div>
+      </div>
+    </div>
+
+    <div style=${{display:"flex",gap:10,marginBottom:12}}>
+      <div style=${{flex:1,background:"#0B1120",borderRadius:8,padding:"8px 10px",textAlign:"center"}}>
+        <div style=${{fontSize:8,color:C.dim,textTransform:"uppercase",letterSpacing:0.4,marginBottom:3,fontFamily:"'Space Mono',monospace"}}>Sentimiento</div>
+        <div style=${{fontSize:16,fontWeight:700,color:sentColor}}>${theme.sentiment>0?"+":""}${theme.sentiment.toFixed(2)}</div>
+      </div>
+      <div style=${{flex:1,background:"#0B1120",borderRadius:8,padding:"8px 10px",textAlign:"center"}}>
+        <div style=${{fontSize:8,color:C.dim,textTransform:"uppercase",letterSpacing:0.4,marginBottom:3,fontFamily:"'Space Mono',monospace"}}>Emoción</div>
+        <div style=${{fontSize:13,fontWeight:600,color:emColor}}>${EMOC_ES[theme.emotion]}</div>
+      </div>
+    </div>
+
+    <div style=${{height:4,background:"#1E293B",borderRadius:2,overflow:"hidden",position:"relative",marginBottom:12}}>
+      <div style=${{position:"absolute",left:"50%",top:0,bottom:0,width:1,background:"#374151"}}/>
+      ${(()=>{
+        const pct = Math.abs(theme.sentiment)<0.001?50:(theme.sentiment+1)*50;
+        return html`<div style=${{position:"absolute",left:theme.sentiment>=0?"50%":pct+"%",width:Math.abs(pct-50)+"%",top:0,bottom:0,background:sentColor,borderRadius:2}}/>`;
+      })()}
+    </div>
+
+    <div style=${{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
+      ${[
+        {label:"F",count:theme.foda.strengths.length,color:C.green},
+        {label:"D",count:theme.foda.weaknesses.length,color:C.red},
+        {label:"O",count:theme.foda.opportunities.length,color:C.blue},
+        {label:"A",count:theme.foda.threats.length,color:C.yellow},
+      ].map((f,fi)=>html`<div key=${fi} style=${{display:"flex",alignItems:"center",gap:5,fontSize:10,color:C.dim}}>
+        <span style=${{width:16,height:16,borderRadius:3,background:f.color+"15",color:f.color,display:"flex",alignItems:"center",justifyContent:"center",fontSize:8,fontWeight:700,fontFamily:"'Space Mono',monospace"}}>${f.label}</span>
+        ${f.count} items
+      </div>`)}
+    </div>
+
+    <div style=${{fontSize:9,color:C.accent+"80",marginTop:10,textAlign:"right",fontFamily:"'Space Mono',monospace"}}>explorar →</div>
+  </button>`;
+}
+
+/* ═══════════ THEME DETAIL ═══════════ */
+function ThemeDetail(props){
+  const {theme, onBack} = props;
+  const bp = useBreakpoint();
+  const sentColor = theme.sentiment > 0.005 ? C.green : theme.sentiment < -0.005 ? C.red : C.dim;
+  const [tab, setTab] = useState("foda");
+
+  const fodaQ = [
+    {key:"strengths",label:"Fortalezas",color:C.green,icon:"▲"},
+    {key:"weaknesses",label:"Debilidades",color:C.red,icon:"▼"},
+    {key:"opportunities",label:"Oportunidades",color:C.blue,icon:"◆"},
+    {key:"threats",label:"Amenazas",color:C.yellow,icon:"●"},
+  ];
+
+  return html`<div>
+    <button onClick=${onBack} style=${{
+      background:"none",border:"1px solid "+C.border,borderRadius:8,color:C.accent,
+      padding:"6px 14px",fontSize:11,cursor:"pointer",marginBottom:16,display:"inline-flex",
+      alignItems:"center",gap:6,fontFamily:"'Space Mono',monospace"
+    }}>← Todos los temas</button>
+
+    <div style=${{display:"flex",alignItems:"center",gap:14,marginBottom:8}}>
+      <span style=${{fontSize:38}}>${theme.icon}</span>
+      <div style=${{flex:1}}>
+        <h2 style=${{fontSize:bp.isMobile?20:26,fontWeight:700,color:C.text,margin:0}}>${theme.name}</h2>
+        <p style=${{color:C.dim,fontSize:12,margin:"4px 0 0"}}>${theme.count} menciones · Tendencia ${theme.trendDir==="up"?"↑":"↓"}${theme.trend}%</p>
+      </div>
+      <div style=${{textAlign:"right"}}>
+        <div style=${{fontSize:24,fontWeight:700,color:sentColor}}>${theme.sentiment>0?"+":""}${theme.sentiment.toFixed(2)}</div>
+        <div style=${{fontSize:10,color:EMOC_C[theme.emotion],fontWeight:500}}>${EMOC_ES[theme.emotion]}</div>
+      </div>
+    </div>
+
+    <p style=${{color:C.muted,fontSize:12,lineHeight:1.6,borderLeft:"3px solid "+theme.color+"50",paddingLeft:12,margin:"12px 0 20px"}}>${theme.summary}</p>
+
+    <!-- KPIs -->
+    <div style=${{display:"grid",gridTemplateColumns:bp.isMobile?"repeat(2,1fr)":"repeat(4,1fr)",gap:10,marginBottom:20}}>
+      ${[
+        {label:"Menciones",value:theme.count,color:theme.color},
+        {label:"Sentimiento",value:(theme.sentiment>0?"+":"")+theme.sentiment.toFixed(2),color:sentColor},
+        {label:"Tendencia",value:(theme.trendDir==="up"?"+":"-")+theme.trend+"%",color:theme.trendDir==="up"?C.green:C.red},
+        {label:"Actores",value:theme.actors.length,color:C.cyan},
+      ].map((k,i)=>html`<div key=${i} style=${{background:C.card,border:"1px solid "+C.border,borderRadius:10,padding:14,textAlign:"center"}}>
+        <div style=${{fontSize:8,color:C.dim,textTransform:"uppercase",letterSpacing:0.6,marginBottom:4,fontFamily:"'Space Mono',monospace"}}>${k.label}</div>
+        <div style=${{fontSize:22,fontWeight:700,color:k.color}}>${k.value}</div>
+      </div>`)}
+    </div>
+
+    <!-- Tabs -->
+    <div style=${{display:"flex",gap:4,marginBottom:20,borderBottom:"1px solid "+C.border}}>
+      ${["foda","actors","narratives"].map(t=>{
+        const labels={foda:"FODA",actors:"Actores",narratives:"Narrativas"};
+        return html`<button key=${t} onClick=${()=>setTab(t)} style=${{
+          padding:"10px 20px",fontSize:12,fontWeight:tab===t?600:400,
+          color:tab===t?C.accent:C.dim,background:"none",border:"none",
+          cursor:"pointer",borderBottom:tab===t?"2px solid "+C.accent:"2px solid transparent",
+          fontFamily:"'Space Mono',monospace",letterSpacing:0.5
+        }}>${labels[t]}</button>`;
+      })}
+    </div>
+
+    <!-- FODA Tab -->
+    ${tab==="foda" && html`<div style=${{display:"grid",gridTemplateColumns:bp.isMobile?"1fr":"1fr 1fr",gap:14}}>
+      ${fodaQ.map(q=>html`<div key=${q.key} style=${{background:"#0B1120",borderRadius:10,padding:16,border:"1px solid "+q.color+"20"}}>
+        <div style=${{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
+          <span style=${{color:q.color,fontSize:13}}>${q.icon}</span>
+          <span style=${{color:q.color,fontSize:13,fontWeight:600}}>${q.label}</span>
+          <span style=${{color:C.dim,fontSize:10,marginLeft:"auto",fontFamily:"'Space Mono',monospace"}}>${theme.foda[q.key].length}</span>
+        </div>
+        ${theme.foda[q.key].map((item,i)=>html`<div key=${i} style=${{fontSize:12,color:C.muted,marginBottom:8,paddingLeft:12,borderLeft:"2px solid "+q.color+"40",lineHeight:1.5}}>${item}</div>`)}
+      </div>`)}
+    </div>`}
+
+    <!-- Actors Tab -->
+    ${tab==="actors" && html`<div>
+      <div style=${{background:C.card,border:"1px solid "+C.border,borderRadius:12,padding:"16px 12px",marginBottom:16}}>
+        <h3 style=${{fontSize:11,fontWeight:600,color:C.text,margin:"0 0 10px",letterSpacing:0.5,textTransform:"uppercase",fontFamily:"'Space Mono',monospace",paddingLeft:8}}>Peso relativo de actores</h3>
+        <${SvgBarChart} data=${theme.actors} dataKey="weight" labelKey="name" height=${Math.max(140, theme.actors.length*45)}/>
+      </div>
+      <div style=${{display:"grid",gridTemplateColumns:bp.isMobile?"1fr":"1fr 1fr",gap:12}}>
+        ${theme.actors.map((a,i)=>{
+          const ac=a.sentiment>0.005?C.green:a.sentiment<-0.005?C.red:C.dim;
+          return html`<div key=${i} style=${{background:"#0B1120",borderRadius:10,padding:14,border:"1px solid "+C.border}}>
+            <div style=${{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+              <span style=${{fontSize:14,fontWeight:600,color:PAL[i%PAL.length]}}>${a.name}</span>
+              <span style=${{fontSize:10,padding:"2px 10px",borderRadius:10,background:ac+"15",color:ac,fontWeight:600,fontFamily:"'Space Mono',monospace"}}>${a.sentiment>0?"+":""}${a.sentiment.toFixed(2)}</span>
+            </div>
+            <div style=${{fontSize:11,color:C.muted,marginBottom:8}}>${a.role}</div>
+            <div style=${{display:"flex",alignItems:"center",gap:8}}>
+              <div style=${{flex:1,height:4,background:"#1E293B",borderRadius:2,overflow:"hidden"}}>
+                <div style=${{width:a.weight+"%",height:"100%",borderRadius:2,background:"linear-gradient(90deg,"+C.accent+"60,"+PAL[i%PAL.length]+")"}}/>
+              </div>
+              <span style=${{fontSize:9,color:C.dim,fontFamily:"'Space Mono',monospace"}}>${a.weight}</span>
+            </div>
+          </div>`;
+        })}
+      </div>
+    </div>`}
+
+    <!-- Narratives Tab -->
+    ${tab==="narratives" && html`<div style=${{display:"flex",flexDirection:"column",gap:12}}>
+      ${theme.narratives.map((n,i)=>{
+        const nc=n.sentiment>0.05?C.green:n.sentiment<-0.05?C.red:C.dim;
+        const ec=EMOC_C[n.emotion]||C.accent;
+        return html`<div key=${i} style=${{background:C.card,border:"1px solid "+C.border,borderRadius:10,padding:16,borderLeft:"3px solid "+nc}}>
+          <div style=${{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:12,marginBottom:10}}>
+            <p style=${{fontSize:13,color:C.text,lineHeight:1.6,margin:0,flex:1,fontStyle:"italic"}}>"${n.text}"</p>
+            <span style=${{fontSize:18,fontWeight:700,color:nc,flexShrink:0,fontFamily:"'Space Mono',monospace"}}>${n.sentiment>0?"+":""}${n.sentiment.toFixed(1)}</span>
+          </div>
+          <div style=${{display:"flex",gap:10,alignItems:"center"}}>
+            <span style=${{fontSize:9,padding:"2px 8px",borderRadius:8,background:ec+"15",color:ec,fontWeight:500}}>${EMOC_ES[n.emotion]||n.emotion}</span>
+            <span style=${{fontSize:10,color:C.dim}}>Fuente: ${n.source}</span>
+          </div>
+        </div>`;
+      })}
+    </div>`}
+  </div>`;
+}
+
+/* ═══════════ APP ═══════════ */
+function App(){
+  const [sel, setSel] = useState(null);
+  const bp = useBreakpoint();
+
+  if(sel){
+    const theme = THEMES.find(t=>t.id===sel);
+    return html`<div style=${{minHeight:"100vh",background:C.bg,padding:bp.isMobile?"16px":"32px 40px",maxWidth:1100,margin:"0 auto"}}>
+      <${ThemeDetail} theme=${theme} onBack=${()=>setSel(null)}/>
+    </div>`;
+  }
+
+  return html`<div style=${{minHeight:"100vh",background:C.bg,padding:bp.isMobile?"16px":"32px 40px",maxWidth:1100,margin:"0 auto"}}>
+    <div style=${{marginBottom:24}}>
+      <div style=${{display:"flex",alignItems:"center",gap:10,marginBottom:6}}>
+        <div style=${{width:3,height:28,background:"linear-gradient(180deg,"+C.accent+","+C.purple+")",borderRadius:2}}/>
+        <h1 style=${{fontSize:bp.isMobile?20:26,fontWeight:700,color:C.text,margin:0}}>Explorador de Temas</h1>
+      </div>
+      <p style=${{color:C.dim,fontSize:12,marginLeft:13,marginTop:4}}>Haz clic en un tema para explorar su FODA, actores y narrativas</p>
+    </div>
+
+    <div style=${{background:C.card,border:"1px solid "+C.border,borderRadius:12,padding:"16px 12px",marginBottom:20}}>
+      <h3 style=${{fontSize:11,fontWeight:600,color:C.text,margin:"0 0 10px",letterSpacing:0.5,textTransform:"uppercase",fontFamily:"'Space Mono',monospace",paddingLeft:8}}>Volumen por tema</h3>
+      <${OverviewBarChart}/>
+    </div>
+
+    <div style=${{display:"grid",gridTemplateColumns:bp.isMobile?"1fr":bp.isTablet?"1fr 1fr":"1fr 1fr 1fr",gap:16}}>
+      ${THEMES.map(t=>html`<${ThemeCard} key=${t.id} theme=${t} onClick=${()=>setSel(t.id)}/>`)}
+    </div>
+  </div>`;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(html`<${App}/>`);
+</script>
+</body>
+</html>

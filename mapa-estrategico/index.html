@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Mapa Estratégico de Entidades — Prototipo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html,body,#root{height:100%;width:100%}
+body{background:#0F172A;color:#F3F4F6;font-family:'DM Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#1E293B;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/htm@3/dist/htm.umd.js" crossorigin></script>
+
+<script>
+const html = htm.bind(React.createElement);
+const {useState, useEffect, useCallback, Fragment, useRef} = React;
+
+/* ═══════════ DESIGN TOKENS ═══════════ */
+const C = {
+  bg:"#0F172A", card:"#111827", cardAlt:"#0D1424", border:"#1F2937",
+  accent:"#00FFFF", accentDim:"#00CCCC",
+  text:"#F3F4F6", muted:"#9CA3AF", dim:"#6B7280", dark:"#4B5563",
+  red:"#EF4444", green:"#10B981", blue:"#3B82F6", purple:"#8B5CF6",
+  yellow:"#F59E0B", orange:"#F97316", pink:"#EC4899", cyan:"#06B6D4",
+  lime:"#84CC16"
+};
+
+/* ═══════════ DATA ═══════════ */
+
+// Entidades Físicas (Actores)
+const ACTORES = [
+  { name:"Ciudadanía General", type:"actor", agendaPublica:92, influencia:35, peso:180, sentiment:0.01, icon:"👥",
+    detail:"Mayor volumen de menciones. Preocupación centrada en seguridad y servicios básicos." },
+  { name:"Empresarios", type:"actor", agendaPublica:25, influencia:75, peso:45, sentiment:0.03, icon:"🏢",
+    detail:"Alta influencia económica. Interés en estabilidad fiscal y regulación." },
+  { name:"Medios", type:"actor", agendaPublica:55, influencia:70, peso:65, sentiment:-0.02, icon:"📡",
+    detail:"Amplificadores de narrativa. Sentimiento ligeramente negativo en cobertura." },
+  { name:"Oposición", type:"actor", agendaPublica:75, influencia:62, peso:50, sentiment:-0.04, icon:"⚔️",
+    detail:"Alta visibilidad en agenda. Principal fuente de narrativas críticas." },
+  { name:"Académicos", type:"actor", agendaPublica:38, influencia:28, peso:25, sentiment:-0.01, icon:"🎓",
+    detail:"Baja influencia directa pero alto valor como validadores técnicos." },
+  { name:"Jóvenes (18-29)", type:"actor", agendaPublica:60, influencia:22, peso:55, sentiment:0.02, icon:"⚡",
+    detail:"Creciente presencia digital. Responden a agenda verde y empleo." },
+  { name:"Sindicatos", type:"actor", agendaPublica:42, influencia:55, peso:35, sentiment:0.0, icon:"⚙️",
+    detail:"Influencia institucional moderada. Neutrales en posicionamiento actual." },
+];
+
+// Entidades Temáticas (Temas en Agenda Pública)
+const TEMAS = [
+  { name:"Seguridad Pública", type:"tema", agendaPublica:95, influencia:82, peso:100, sentiment:-0.08, icon:"🛡️",
+    detail:"Tema #1 en agenda. Impacto visceral alto. Define percepción de gestión." },
+  { name:"Economía Local", type:"tema", agendaPublica:70, influencia:65, peso:55, sentiment:0.01, icon:"📊",
+    detail:"Preocupación creciente. Cruce con empleo y costo de vida." },
+  { name:"Transporte", type:"tema", agendaPublica:80, influencia:45, peso:70, sentiment:0.0, icon:"🚇",
+    detail:"Alta frecuencia de mención. Impacto directo en calidad de vida." },
+  { name:"Medio Ambiente", type:"tema", agendaPublica:48, influencia:30, peso:45, sentiment:0.05, icon:"🌿",
+    detail:"Sentimiento positivo. Oportunidad de diferenciación para agenda verde." },
+  { name:"Próximo Proceso Electoral", type:"tema", agendaPublica:65, influencia:78, peso:40, sentiment:-0.02, icon:"🗳️",
+    detail:"Entidad temática emergente. Alta influencia en ciclo político actual." },
+];
+
+const ALL_ENTITIES = [...ACTORES, ...TEMAS];
+
+/* ═══════════ QUADRANT LABELS ═══════════ */
+const QUADRANTS = [
+  { x:25, y:25, label:"ALTA INFLUENCIA\nBAJA AGENDA", sublabel:"Poder latente — monitorear", color:C.purple },
+  { x:75, y:25, label:"ALTA INFLUENCIA\nALTA AGENDA", sublabel:"Gestión prioritaria", color:C.red },
+  { x:25, y:75, label:"BAJA INFLUENCIA\nBAJA AGENDA", sublabel:"Observar tendencias", color:C.dim },
+  { x:75, y:75, label:"BAJA INFLUENCIA\nALTA AGENDA", sublabel:"Oportunidad estratégica", color:C.green },
+];
+
+/* ═══════════ RESPONSIVE ═══════════ */
+function useBreakpoint(){
+  const[w,setW]=useState(window.innerWidth);
+  useEffect(()=>{const h=()=>setW(window.innerWidth);window.addEventListener("resize",h);return()=>window.removeEventListener("resize",h)},[]);
+  return{w,isMobile:w<768,isTablet:w>=768&&w<1024,isDesktop:w>=1024};
+}
+
+/* ═══════════ STRATEGIC MAP COMPONENT ═══════════ */
+function StrategicMap(props){
+  const {filter="all"} = props;
+  const [hovered, setHovered] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const bp = useBreakpoint();
+  const svgRef = useRef(null);
+
+  const entities = filter === "actores" ? ACTORES : filter === "temas" ? TEMAS : ALL_ENTITIES;
+
+  const W = 700, H = 500;
+  const PAD = {top:45, right:30, bottom:55, left:55};
+  const plotW = W - PAD.left - PAD.right;
+  const plotH = H - PAD.top - PAD.bottom;
+
+  const scaleX = (v) => PAD.left + (v / 100) * plotW;
+  const scaleY = (v) => PAD.top + ((100 - v) / 100) * plotH;
+  const maxPeso = Math.max(...entities.map(e => e.peso));
+  const scaleR = (peso) => {
+    const minR = bp.isMobile ? 14 : 18;
+    const maxR = bp.isMobile ? 32 : 45;
+    return minR + (peso / maxPeso) * (maxR - minR);
+  };
+
+  const sentColor = (s) => s > 0.005 ? C.green : s < -0.005 ? C.red : C.dim;
+
+  return html`<svg ref=${svgRef} viewBox="0 0 ${W} ${H}" style=${{width:"100%",maxWidth:W,display:"block",margin:"0 auto",cursor:"default"}}
+    onClick=${()=>setSelected(null)}>
+    <defs>
+      <filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <filter id="glowSoft"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <linearGradient id="gridGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor=${C.accent} stopOpacity="0.06"/>
+        <stop offset="100%" stopColor=${C.purple} stopOpacity="0.03"/>
+      </linearGradient>
+    </defs>
+
+    <!-- Background -->
+    <rect x=${PAD.left} y=${PAD.top} width=${plotW} height=${plotH} fill="url(#gridGrad)" rx="4"/>
+
+    <!-- Grid lines -->
+    ${[0,25,50,75,100].map(v => html`<${Fragment} key=${"gx"+v}>
+      <line x1=${scaleX(v)} y1=${PAD.top} x2=${scaleX(v)} y2=${PAD.top+plotH}
+        stroke=${v===50?C.accent+"30":C.border+"40"} strokeWidth=${v===50?1.5:0.5} strokeDasharray=${v===50?"":"3,6"}/>
+      <line x1=${PAD.left} y1=${scaleY(v)} x2=${PAD.left+plotW} y2=${scaleY(v)}
+        stroke=${v===50?C.accent+"30":C.border+"40"} strokeWidth=${v===50?1.5:0.5} strokeDasharray=${v===50?"":"3,6"}/>
+    </${Fragment}>`)}
+
+    <!-- Quadrant labels -->
+    ${QUADRANTS.map((q,i) => {
+      const cx = PAD.left + (q.x/100)*plotW;
+      const cy = PAD.top + ((100-q.y)/100)*plotH;
+      return html`<${Fragment} key=${"q"+i}>
+        <rect x=${cx-68} y=${cy-20} width=${136} height=${40} rx="6" fill=${q.color+"0D"} stroke=${q.color+"15"} strokeWidth="0.5"/>
+        ${q.label.split("\n").map((line,li) => html`<text key=${li} x=${cx} y=${cy-6+li*13} textAnchor="middle" fill=${q.color} fontSize="8" fontWeight="600" fontFamily="'Space Mono',monospace" letterSpacing="0.5">${line}</text>`)}
+        <text x=${cx} y=${cy+20} textAnchor="middle" fill=${q.color+"80"} fontSize="7" fontFamily="'DM Sans',sans-serif" fontStyle="italic">${q.sublabel}</text>
+      </${Fragment}>`;
+    })}
+
+    <!-- Axis labels -->
+    <text x=${PAD.left + plotW/2} y=${H-8} textAnchor="middle" fill=${C.accent} fontSize="11" fontWeight="600" fontFamily="'Space Mono',monospace" letterSpacing="1">
+      IMPORTANCIA EN AGENDA PÚBLICA →
+    </text>
+    <text x="14" y=${PAD.top + plotH/2} textAnchor="middle" fill=${C.accent} fontSize="11" fontWeight="600" fontFamily="'Space Mono',monospace" letterSpacing="1" transform=${"rotate(-90,14,"+(PAD.top+plotH/2)+")"}>
+      NIVEL DE INFLUENCIA →
+    </text>
+
+    <!-- Axis ticks -->
+    ${[0,25,50,75,100].map(v => html`<${Fragment} key=${"t"+v}>
+      <text x=${scaleX(v)} y=${PAD.top+plotH+16} textAnchor="middle" fill=${C.dim} fontSize="8" fontFamily="'Space Mono',monospace">${v}</text>
+      <text x=${PAD.left-8} y=${scaleY(v)+3} textAnchor="end" fill=${C.dim} fontSize="8" fontFamily="'Space Mono',monospace">${v}</text>
+    </${Fragment}>`)}
+
+    <!-- Axis endpoint labels -->
+    <text x=${scaleX(0)} y=${PAD.top+plotH+28} textAnchor="middle" fill=${C.dim+"90"} fontSize="7" fontFamily="'DM Sans',sans-serif">Baja</text>
+    <text x=${scaleX(100)} y=${PAD.top+plotH+28} textAnchor="middle" fill=${C.dim+"90"} fontSize="7" fontFamily="'DM Sans',sans-serif">Alta</text>
+    <text x=${PAD.left-8} y=${scaleY(0)+3} textAnchor="end" fill=${C.dim+"90"} fontSize="7" fontFamily="'DM Sans',sans-serif">Alta</text>
+    <text x=${PAD.left-8} y=${scaleY(100)+3} textAnchor="end" fill=${C.dim+"90"} fontSize="7" fontFamily="'DM Sans',sans-serif">Baja</text>
+
+    <!-- Entities -->
+    ${entities.map((e,i) => {
+      const cx = scaleX(e.agendaPublica);
+      const cy = scaleY(e.influencia);
+      const r = scaleR(e.peso);
+      const fill = sentColor(e.sentiment);
+      const isHovered = hovered === i;
+      const isSelected = selected === i;
+      const active = isHovered || isSelected;
+      const isTema = e.type === "tema";
+
+      return html`<g key=${i}
+        onMouseEnter=${()=>setHovered(i)}
+        onMouseLeave=${()=>setHovered(null)}
+        onClick=${(ev)=>{ev.stopPropagation();setSelected(selected===i?null:i)}}
+        style=${{cursor:"pointer",transition:"opacity 0.2s"}}>
+
+        <!-- Outer glow -->
+        ${active && html`<circle cx=${cx} cy=${cy} r=${r+12} fill=${fill} opacity="0.08" filter="url(#glowSoft)"/>`}
+
+        <!-- Halo ring for temas (diamond shape via rotation) -->
+        ${isTema ? html`<rect x=${cx-r-3} y=${cy-r-3} width=${(r+3)*2} height=${(r+3)*2}
+          rx="4" fill="none" stroke=${fill} strokeWidth=${active?1.5:0.5} strokeOpacity=${active?0.5:0.15} strokeDasharray="4,3"
+          transform=${"rotate(45,"+cx+","+cy+")"}/>` :
+          html`<circle cx=${cx} cy=${cy} r=${r+4} fill="none" stroke=${fill} strokeWidth=${active?1.5:0.5} strokeOpacity=${active?0.5:0.15}/>`
+        }
+
+        <!-- Main bubble -->
+        ${isTema ?
+          html`<rect x=${cx-r} y=${cy-r} width=${r*2} height=${r*2} rx="6"
+            fill=${fill} opacity=${active?0.35:0.2} stroke=${fill} strokeWidth=${active?2:1} strokeOpacity=${active?0.7:0.3}/>` :
+          html`<circle cx=${cx} cy=${cy} r=${r}
+            fill=${fill} opacity=${active?0.35:0.2} stroke=${fill} strokeWidth=${active?2:1} strokeOpacity=${active?0.7:0.3}/>`
+        }
+
+        <!-- Inner core -->
+        ${isTema ?
+          html`<rect x=${cx-r*0.55} y=${cy-r*0.55} width=${r*1.1} height=${r*1.1} rx="3"
+            fill=${fill} opacity=${active?0.7:0.5}/>` :
+          html`<circle cx=${cx} cy=${cy} r=${r*0.55} fill=${fill} opacity=${active?0.7:0.5}/>`
+        }
+
+        <!-- Icon -->
+        <text x=${cx} y=${cy+1} textAnchor="middle" dominantBaseline="central" fontSize=${r*0.75} style=${{pointerEvents:"none"}}>${e.icon}</text>
+
+        <!-- Label -->
+        <text x=${cx} y=${cy+r+14} textAnchor="middle" fill=${active?C.text:C.muted} fontSize=${active?10:9} fontWeight=${active?600:400} fontFamily="'DM Sans',sans-serif" style=${{pointerEvents:"none",transition:"all 0.2s"}}>${e.name}</text>
+
+        <!-- Sentiment badge -->
+        ${active && html`<${Fragment}>
+          <rect x=${cx+r*0.5} y=${cy-r-8} width=${36} height=${16} rx="8" fill=${fill+"25"} stroke=${fill+"50"} strokeWidth="0.5"/>
+          <text x=${cx+r*0.5+18} y=${cy-r-1} textAnchor="middle" fill=${fill} fontSize="8" fontWeight="600" fontFamily="'Space Mono',monospace">${e.sentiment>0?"+":""}${e.sentiment.toFixed(2)}</text>
+        </${Fragment}>`}
+
+        <!-- Weight indicator -->
+        ${active && html`<text x=${cx} y=${cy+r+25} textAnchor="middle" fill=${C.dim} fontSize="7" fontFamily="'Space Mono',monospace">peso: ${e.peso}</text>`}
+      </g>`;
+    })}
+
+    <!-- Legend -->
+    <g transform=${"translate("+(W-160)+",12)"}>
+      <circle cx="0" cy="0" r="5" fill=${C.muted} opacity="0.3" stroke=${C.muted} strokeWidth="0.5" strokeOpacity="0.3"/>
+      <text x="10" y="3" fill=${C.dim} fontSize="8" fontFamily="'DM Sans',sans-serif">Actor (entidad física)</text>
+      <rect x="-5" y="10" width="10" height="10" rx="2" fill=${C.muted} opacity="0.3" stroke=${C.muted} strokeWidth="0.5" strokeOpacity="0.3"/>
+      <text x="10" y="19" fill=${C.dim} fontSize="8" fontFamily="'DM Sans',sans-serif">Tema (entidad temática)</text>
+    </g>
+
+    <!-- Sentiment legend -->
+    <g transform=${"translate("+(PAD.left)+",12)"}>
+      <circle cx="0" cy="0" r="4" fill=${C.green} opacity="0.5"/>
+      <text x="8" y="3" fill=${C.dim} fontSize="7" fontFamily="'DM Sans',sans-serif">Positivo</text>
+      <circle cx="55" cy="0" r="4" fill=${C.dim} opacity="0.5"/>
+      <text x="63" y="3" fill=${C.dim} fontSize="7" fontFamily="'DM Sans',sans-serif">Neutro</text>
+      <circle cx="103" cy="0" r="4" fill=${C.red} opacity="0.5"/>
+      <text x="111" y="3" fill=${C.dim} fontSize="7" fontFamily="'DM Sans',sans-serif">Negativo</text>
+    </g>
+  </svg>`;
+}
+
+/* ═══════════ DETAIL PANEL ═══════════ */
+function DetailPanel(props){
+  const {entity} = props;
+  if(!entity) return html`<div style=${{padding:20,textAlign:"center",color:C.dim,fontSize:13,fontStyle:"italic"}}>
+    Haz clic en una entidad del mapa para ver su detalle
+  </div>`;
+  const fill = entity.sentiment > 0.005 ? C.green : entity.sentiment < -0.005 ? C.red : C.dim;
+  const isTema = entity.type === "tema";
+  return html`<div style=${{padding:20}}>
+    <div style=${{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
+      <span style=${{fontSize:24}}>${entity.icon}</span>
+      <div>
+        <div style=${{fontSize:15,fontWeight:600,color:C.text}}>${entity.name}</div>
+        <span style=${{fontSize:10,padding:"2px 10px",borderRadius:10,background:isTema?C.purple+"20":C.cyan+"20",color:isTema?C.purple:C.cyan,fontWeight:500}}>${isTema?"Entidad Temática":"Actor"}</span>
+      </div>
+    </div>
+    <div style=${{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:16}}>
+      ${[
+        {label:"Agenda Pública",value:entity.agendaPublica,color:C.accent},
+        {label:"Influencia",value:entity.influencia,color:C.blue},
+        {label:"Peso (volumen)",value:entity.peso,color:C.yellow},
+        {label:"Sentimiento",value:(entity.sentiment>0?"+":"")+entity.sentiment.toFixed(2),color:fill},
+      ].map((m,i) => html`<div key=${i} style=${{background:"#0B1120",borderRadius:8,padding:"10px 12px",border:"1px solid "+C.border+"40"}}>
+        <div style=${{fontSize:8,color:C.dim,textTransform:"uppercase",letterSpacing:0.5,marginBottom:4,fontFamily:"'Space Mono',monospace"}}>${m.label}</div>
+        <div style=${{fontSize:18,fontWeight:700,color:m.color}}>${m.value}</div>
+      </div>`)}
+    </div>
+    <!-- Metric bars -->
+    ${[
+      {label:"Importancia en Agenda",value:entity.agendaPublica,color:C.accent},
+      {label:"Nivel de Influencia",value:entity.influencia,color:C.blue},
+    ].map((b,i) => html`<div key=${"b"+i} style=${{marginBottom:10}}>
+      <div style=${{display:"flex",justifyContent:"space-between",marginBottom:3}}>
+        <span style=${{fontSize:10,color:C.muted}}>${b.label}</span>
+        <span style=${{fontSize:10,color:b.color,fontWeight:600,fontFamily:"'Space Mono',monospace"}}>${b.value}/100</span>
+      </div>
+      <div style=${{height:5,background:"#1E293B",borderRadius:3,overflow:"hidden"}}>
+        <div style=${{width:b.value+"%",height:"100%",borderRadius:3,background:"linear-gradient(90deg,"+b.color+"60,"+b.color+")",transition:"width 0.5s ease"}}/>
+      </div>
+    </div>`)}
+    <div style=${{marginTop:16,fontSize:12,color:C.muted,lineHeight:1.6,borderLeft:"3px solid "+fill+"40",paddingLeft:12}}>
+      ${entity.detail}
+    </div>
+  </div>`;
+}
+
+/* ═══════════ MAIN APP ═══════════ */
+function App(){
+  const [filter, setFilter] = useState("all");
+  const [selectedIdx, setSelectedIdx] = useState(null);
+  const bp = useBreakpoint();
+
+  const entities = filter === "actores" ? ACTORES : filter === "temas" ? TEMAS : ALL_ENTITIES;
+  const selectedEntity = selectedIdx !== null ? entities[selectedIdx] : null;
+
+  const filters = [
+    {id:"all", label:"Todas las Entidades"},
+    {id:"actores", label:"Actores (Físicas)"},
+    {id:"temas", label:"Temas (Temáticas)"},
+  ];
+
+  return html`<div style=${{minHeight:"100vh",background:C.bg,padding:bp.isMobile?"16px":"32px 40px"}}>
+    <!-- Header -->
+    <div style=${{marginBottom:24}}>
+      <div style=${{display:"flex",alignItems:"center",gap:10,marginBottom:6}}>
+        <div style=${{width:3,height:28,background:"linear-gradient(180deg,"+C.accent+","+C.purple+")",borderRadius:2}}/>
+        <h1 style=${{fontSize:bp.isMobile?20:26,fontWeight:700,color:C.text,margin:0,fontFamily:"'DM Sans',sans-serif"}}>Mapa Estratégico de Entidades</h1>
+      </div>
+      <p style=${{color:C.dim,fontSize:12,marginLeft:13,marginTop:4}}>Análisis de posicionamiento — Actores e Influencia en Agenda Pública</p>
+    </div>
+
+    <!-- Filters -->
+    <div style=${{display:"flex",gap:8,marginBottom:20,flexWrap:"wrap"}}>
+      ${filters.map(f => html`<button key=${f.id} onClick=${()=>{setFilter(f.id);setSelectedIdx(null)}} style=${{
+        padding:"6px 16px",borderRadius:20,border:"1px solid "+(filter===f.id?C.accent+"60":C.border),
+        background:filter===f.id?C.accent+"15":"transparent",color:filter===f.id?C.accent:C.muted,
+        fontSize:11,fontWeight:filter===f.id?600:400,cursor:"pointer",fontFamily:"'DM Sans',sans-serif",
+        transition:"all 0.2s"
+      }}>${f.label}</button>`)}
+    </div>
+
+    <!-- Main layout -->
+    <div style=${{display:"grid",gridTemplateColumns:bp.isMobile?"1fr":bp.isTablet?"1fr":"1fr 320px",gap:20}}>
+
+      <!-- Map Card -->
+      <div style=${{background:C.card,border:"1px solid "+C.border,borderRadius:12,padding:bp.isMobile?12:20,overflow:"hidden"}}>
+        <${StrategicMapInteractive} filter=${filter} onSelect=${setSelectedIdx} selectedIdx=${selectedIdx}/>
+      </div>
+
+      <!-- Detail Panel -->
+      ${!bp.isMobile && html`<div style=${{background:C.card,border:"1px solid "+C.border,borderRadius:12,overflow:"hidden"}}>
+        <div style=${{padding:"14px 20px",borderBottom:"1px solid "+C.border+"60"}}>
+          <h3 style=${{fontSize:11,fontWeight:600,color:C.text,margin:0,letterSpacing:0.5,textTransform:"uppercase",fontFamily:"'Space Mono',monospace"}}>Detalle de Entidad</h3>
+        </div>
+        <${DetailPanel} entity=${selectedEntity}/>
+      </div>`}
+    </div>
+
+    <!-- Mobile detail -->
+    ${bp.isMobile && selectedEntity && html`<div style=${{marginTop:16,background:C.card,border:"1px solid "+C.border,borderRadius:12,overflow:"hidden"}}>
+      <div style=${{padding:"14px 20px",borderBottom:"1px solid "+C.border+"60",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <h3 style=${{fontSize:11,fontWeight:600,color:C.text,margin:0,letterSpacing:0.5,textTransform:"uppercase",fontFamily:"'Space Mono',monospace"}}>Detalle</h3>
+        <button onClick=${()=>setSelectedIdx(null)} style=${{background:"none",border:"none",color:C.dim,cursor:"pointer",fontSize:16}}>✕</button>
+      </div>
+      <${DetailPanel} entity=${selectedEntity}/>
+    </div>`}
+
+    <!-- Summary row -->
+    <div style=${{display:"grid",gridTemplateColumns:bp.isMobile?"1fr":"repeat(3,1fr)",gap:16,marginTop:20}}>
+      <div style=${{background:C.card,border:"1px solid "+C.border,borderRadius:12,padding:16}}>
+        <div style=${{fontSize:9,color:C.dim,textTransform:"uppercase",letterSpacing:0.6,marginBottom:6,fontFamily:"'Space Mono',monospace"}}>Entidades Mapeadas</div>
+        <div style=${{display:"flex",alignItems:"baseline",gap:6}}>
+          <span style=${{fontSize:28,fontWeight:700,color:C.accent}}>${entities.length}</span>
+          <span style=${{fontSize:11,color:C.muted}}>${filter==="all"?"total":filter==="actores"?"actores":"temas"}</span>
+        </div>
+      </div>
+      <div style=${{background:C.card,border:"1px solid "+C.border,borderRadius:12,padding:16}}>
+        <div style=${{fontSize:9,color:C.dim,textTransform:"uppercase",letterSpacing:0.6,marginBottom:6,fontFamily:"'Space Mono',monospace"}}>Mayor Influencia</div>
+        <div style=${{fontSize:14,fontWeight:600,color:C.yellow}}>
+          ${[...entities].sort((a,b)=>b.influencia-a.influencia)[0].name}
+        </div>
+        <div style=${{fontSize:10,color:C.dim,marginTop:2}}>Influencia: ${[...entities].sort((a,b)=>b.influencia-a.influencia)[0].influencia}/100</div>
+      </div>
+      <div style=${{background:C.card,border:"1px solid "+C.border,borderRadius:12,padding:16}}>
+        <div style=${{fontSize:9,color:C.dim,textTransform:"uppercase",letterSpacing:0.6,marginBottom:6,fontFamily:"'Space Mono',monospace"}}>Mayor Agenda Pública</div>
+        <div style=${{fontSize:14,fontWeight:600,color:C.green}}>
+          ${[...entities].sort((a,b)=>b.agendaPublica-a.agendaPublica)[0].name}
+        </div>
+        <div style=${{fontSize:10,color:C.dim,marginTop:2}}>Agenda: ${[...entities].sort((a,b)=>b.agendaPublica-a.agendaPublica)[0].agendaPublica}/100</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* Interactive wrapper for StrategicMap with click handling */
+function StrategicMapInteractive(props){
+  const {filter, onSelect, selectedIdx} = props;
+  const [hovered, setHovered] = useState(null);
+  const bp = useBreakpoint();
+
+  const entities = filter === "actores" ? ACTORES : filter === "temas" ? TEMAS : ALL_ENTITIES;
+
+  const W = 700, H = 500;
+  const PAD = {top:45, right:30, bottom:55, left:55};
+  const plotW = W - PAD.left - PAD.right;
+  const plotH = H - PAD.top - PAD.bottom;
+
+  const scaleX = (v) => PAD.left + (v / 100) * plotW;
+  const scaleY = (v) => PAD.top + ((100 - v) / 100) * plotH;
+  const maxPeso = Math.max(...entities.map(e => e.peso));
+  const scaleR = (peso) => {
+    const minR = bp.isMobile ? 12 : 16;
+    const maxR = bp.isMobile ? 28 : 42;
+    return minR + (peso / maxPeso) * (maxR - minR);
+  };
+
+  const sentColor = (s) => s > 0.005 ? C.green : s < -0.005 ? C.red : C.dim;
+
+  return html`<svg viewBox="0 0 ${W} ${H}" style=${{width:"100%",maxWidth:W,display:"block",margin:"0 auto",cursor:"default"}}
+    onClick=${()=>onSelect(null)}>
+    <defs>
+      <filter id="glowS"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <linearGradient id="gridG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor=${C.accent} stopOpacity="0.05"/>
+        <stop offset="100%" stopColor=${C.purple} stopOpacity="0.02"/>
+      </linearGradient>
+    </defs>
+
+    <rect x=${PAD.left} y=${PAD.top} width=${plotW} height=${plotH} fill="url(#gridG)" rx="4"/>
+
+    <!-- Grid -->
+    ${[0,25,50,75,100].map(v => html`<${Fragment} key=${"g"+v}>
+      <line x1=${scaleX(v)} y1=${PAD.top} x2=${scaleX(v)} y2=${PAD.top+plotH}
+        stroke=${v===50?C.accent+"25":C.border+"30"} strokeWidth=${v===50?1.5:0.5} strokeDasharray=${v===50?"":"3,6"}/>
+      <line x1=${PAD.left} y1=${scaleY(v)} x2=${PAD.left+plotW} y2=${scaleY(v)}
+        stroke=${v===50?C.accent+"25":C.border+"30"} strokeWidth=${v===50?1.5:0.5} strokeDasharray=${v===50?"":"3,6"}/>
+    </${Fragment}>`)}
+
+    <!-- Quadrant labels -->
+    ${QUADRANTS.map((q,i) => {
+      const cx = PAD.left + (q.x/100)*plotW;
+      const cy = PAD.top + ((100-q.y)/100)*plotH;
+      return html`<${Fragment} key=${"ql"+i}>
+        ${q.label.split("\n").map((line,li) => html`<text key=${li} x=${cx} y=${cy-4+li*12} textAnchor="middle" fill=${q.color+"50"} fontSize="8" fontWeight="600" fontFamily="'Space Mono',monospace" letterSpacing="0.3">${line}</text>`)}
+        <text x=${cx} y=${cy+18} textAnchor="middle" fill=${q.color+"35"} fontSize="7" fontFamily="'DM Sans',sans-serif" fontStyle="italic">${q.sublabel}</text>
+      </${Fragment}>`;
+    })}
+
+    <!-- Axes -->
+    <text x=${PAD.left + plotW/2} y=${H-6} textAnchor="middle" fill=${C.accent+"BB"} fontSize="10" fontWeight="600" fontFamily="'Space Mono',monospace" letterSpacing="0.8">IMPORTANCIA EN AGENDA PÚBLICA →</text>
+    <text x="12" y=${PAD.top + plotH/2} textAnchor="middle" fill=${C.accent+"BB"} fontSize="10" fontWeight="600" fontFamily="'Space Mono',monospace" letterSpacing="0.8" transform=${"rotate(-90,12,"+(PAD.top+plotH/2)+")"}>NIVEL DE INFLUENCIA →</text>
+
+    <!-- Ticks -->
+    ${[0,25,50,75,100].map(v => html`<${Fragment} key=${"tk"+v}>
+      <text x=${scaleX(v)} y=${PAD.top+plotH+15} textAnchor="middle" fill=${C.dim} fontSize="8" fontFamily="'Space Mono',monospace">${v}</text>
+      <text x=${PAD.left-8} y=${scaleY(v)+3} textAnchor="end" fill=${C.dim} fontSize="8" fontFamily="'Space Mono',monospace">${v}</text>
+    </${Fragment}>`)}
+
+    <!-- Entities -->
+    ${entities.map((e,i) => {
+      const cx = scaleX(e.agendaPublica);
+      const cy = scaleY(e.influencia);
+      const r = scaleR(e.peso);
+      const fill = sentColor(e.sentiment);
+      const isH = hovered === i;
+      const isSel = selectedIdx === i;
+      const active = isH || isSel;
+      const isTema = e.type === "tema";
+
+      return html`<g key=${i}
+        onMouseEnter=${()=>setHovered(i)}
+        onMouseLeave=${()=>setHovered(null)}
+        onClick=${(ev)=>{ev.stopPropagation();onSelect(selectedIdx===i?null:i)}}
+        style=${{cursor:"pointer"}}>
+
+        ${active && html`<circle cx=${cx} cy=${cy} r=${r+14} fill=${fill} opacity="0.06" filter="url(#glowS)"/>`}
+
+        ${isTema ?
+          html`<${Fragment}>
+            <rect x=${cx-r-2} y=${cy-r-2} width=${(r+2)*2} height=${(r+2)*2} rx="4" fill="none" stroke=${fill} strokeWidth=${active?1.2:0.4} strokeOpacity=${active?0.5:0.12} strokeDasharray="4,3" transform=${"rotate(45,"+cx+","+cy+")"}/>
+            <rect x=${cx-r} y=${cy-r} width=${r*2} height=${r*2} rx="5" fill=${fill} opacity=${active?0.3:0.18} stroke=${fill} strokeWidth=${active?1.5:0.8} strokeOpacity=${active?0.6:0.25}/>
+            <rect x=${cx-r*0.55} y=${cy-r*0.55} width=${r*1.1} height=${r*1.1} rx="3" fill=${fill} opacity=${active?0.65:0.45}/>
+          </${Fragment}>` :
+          html`<${Fragment}>
+            <circle cx=${cx} cy=${cy} r=${r+3} fill="none" stroke=${fill} strokeWidth=${active?1.2:0.4} strokeOpacity=${active?0.5:0.12}/>
+            <circle cx=${cx} cy=${cy} r=${r} fill=${fill} opacity=${active?0.3:0.18} stroke=${fill} strokeWidth=${active?1.5:0.8} strokeOpacity=${active?0.6:0.25}/>
+            <circle cx=${cx} cy=${cy} r=${r*0.55} fill=${fill} opacity=${active?0.65:0.45}/>
+          </${Fragment}>`
+        }
+
+        <text x=${cx} y=${cy+1} textAnchor="middle" dominantBaseline="central" fontSize=${Math.max(14,r*0.7)} style=${{pointerEvents:"none"}}>${e.icon}</text>
+        <text x=${cx} y=${cy+r+13} textAnchor="middle" fill=${active?C.text:C.muted} fontSize=${active?10:9} fontWeight=${active?600:400} fontFamily="'DM Sans',sans-serif" style=${{pointerEvents:"none"}}>${e.name}</text>
+
+        ${active && html`<${Fragment}>
+          <rect x=${cx-18} y=${cy-r-16} width=${36} height=${14} rx="7" fill=${fill+"20"} stroke=${fill+"40"} strokeWidth="0.5"/>
+          <text x=${cx} y=${cy-r-7} textAnchor="middle" fill=${fill} fontSize="8" fontWeight="600" fontFamily="'Space Mono',monospace">${e.sentiment>0?"+":""}${e.sentiment.toFixed(2)}</text>
+        </${Fragment}>`}
+      </g>`;
+    })}
+
+    <!-- Legend -->
+    <g transform="translate(560,12)">
+      <circle cx="0" cy="0" r="5" fill=${C.green} opacity="0.4"/><text x="8" y="3" fill=${C.dim} fontSize="7" fontFamily="'DM Sans'">Positivo</text>
+      <circle cx="55" cy="0" r="5" fill=${C.dim} opacity="0.4"/><text x="63" y="3" fill=${C.dim} fontSize="7" fontFamily="'DM Sans'">Neutro</text>
+      <circle cx="103" cy="0" r="5" fill=${C.red} opacity="0.4"/><text x="111" y="3" fill=${C.dim} fontSize="7" fontFamily="'DM Sans'">Negativo</text>
+    </g>
+    <g transform="translate(560,22)">
+      <circle cx="3" cy="5" r="4" fill=${C.muted} opacity="0.25"/><text x="11" y="8" fill=${C.dim} fontSize="7" fontFamily="'DM Sans'">Actor</text>
+      <rect x="50" y="1" width="8" height="8" rx="1.5" fill=${C.muted} opacity="0.25"/><text x="62" y="8" fill=${C.dim} fontSize="7" fontFamily="'DM Sans'">Tema</text>
+    </g>
+  </svg>`;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(html`<${App}/>`);
+</script>
+</body>
+</html>
